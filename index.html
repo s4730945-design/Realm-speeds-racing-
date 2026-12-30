@@ -14,14 +14,15 @@ button{color:#fff;font:700 16px system-ui;border:2px solid #fff8;background:#000
 #msg{left:0;right:0;top:22%;text-align:center;font-size:30px;pointer-events:none}
 #map{left:4px;top:54px}#dial{right:8px;top:60px}
 .c{width:76px;height:64px;font-size:28px}.p{background:repeating-linear-gradient(#999 0 6px,#444 6px 12px);font-size:12px}
+#net>*{position:static;width:100%;box-sizing:border-box}input{font:700 16px system-ui;text-align:center;border-radius:8px;padding:8px;user-select:text;-webkit-user-select:text}.edit>:not(button){display:none}.edit button{border:2px dashed #ffd400}
 </style></head><body>
 <div id="load" style="left:20px;top:45%">LOADING…</div>
 <div id="menu" style="position:static;display:none">
 <div id="top"><div id="thumbs"></div></div><div id="stats"></div>
-<div id="net" style="left:8px;top:28%;width:136px;display:flex;flex-direction:column;gap:6px"><button id="host">CREATE ROOM</button><input id="code" inputmode="numeric" maxlength="4" placeholder="ROOM CODE" style="font:700 16px system-ui;text-align:center;border-radius:8px;padding:8px;width:100%;box-sizing:border-box"><button id="join">JOIN</button><span id="ns" style="font-size:13px"></span></div>
-<button id="track" class="low" style="left:10px">TRACK: ASPHALT</button><button id="go" class="low" style="right:10px;background:#d61f1f;font-size:22px;padding:12px 34px">RACE</button>
+<div id="net" style="left:8px;top:28%;width:136px;display:flex;flex-direction:column;gap:6px"><button id="host">CREATE</button><button id="joinB">JOIN</button><input id="nm" maxlength="12" placeholder="YOUR NAME" hidden><button id="ok" hidden>OK</button><input id="code" inputmode="numeric" maxlength="4" placeholder="4-DIGIT CODE" hidden><b id="room" style="font-size:34px;letter-spacing:4px;text-align:center"></b><span id="ns" style="font-size:13px"></span></div>
+<button id="set" class="low" style="right:10px;margin-bottom:62px">⚙ SETTINGS</button><button id="track" class="low" style="left:10px">TRACK: ASPHALT</button><button id="go" class="low" style="right:10px;background:#d61f1f;font-size:22px;padding:12px 34px">RACE</button>
 <div style="left:0;right:0;bottom:1px;text-align:center;font-size:9px;pointer-events:none">“Racing Car” model by Denis Shikunov, CC BY 4.0 (recoloured)</div></div>
-<div id="hud"><div id="time"></div><div id="pos"></div><div id="bar"><b></b><s style="left:25%"></s><s style="left:50%"></s><s style="left:75%"></s></div><canvas id="map" width="110" height="110"></canvas><canvas id="dial" width="100" height="100"></canvas><div id="msg"></div></div>
+<div id="ed" hidden style="left:0;right:0;top:35%;text-align:center">Drag the buttons where you want them<br><button id="sv" style="position:static">SAVE</button> <button id="rs" style="position:static">RESET</button></div><div id="hud"><div id="time"></div><div id="pos"></div><div id="bar"><b></b><s style="left:25%"></s><s style="left:50%"></s><s style="left:75%"></s></div><canvas id="map" width="110" height="110"></canvas><canvas id="dial" width="100" height="100"></canvas><div id="msg"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -39,6 +40,8 @@ const std=o=>new T.MeshStandardMaterial(Object.assign({roughness:.9,side:T.Doubl
 // environment for reflections
 {const e=new T.Scene();e.background=new T.Color(0x9fcbee);const g=new T.Mesh(new T.BoxGeometry(100,1,100),new T.MeshBasicMaterial({color:0x6a6a55}));g.position.y=-8;e.add(g);S.environment=new T.PMREMGenerator(R).fromScene(e).texture}
 const ground=new T.Mesh(new T.PlaneGeometry(2000,2000),std({map:noise('#5d7f34',.3,200)}));ground.rotation.x=-Math.PI/2;ground.position.y=-.05;S.add(ground);
+const L=new T.Scene();L.background=new T.Color(0x1c1f27);L.fog=new T.Fog(0x1c1f27,14,60);L.environment=S.environment;L.add(new T.HemisphereLight(0xffffff,0x333340,1));
+{const d=new T.DirectionalLight(0xffffff,.8);d.position.set(5,10,4);L.add(d);const t=new T.CanvasTexture(cv(128,x=>{x.fillStyle='#4a4e58';x.fillRect(0,0,128,128);x.strokeStyle='#23262e';x.lineWidth=4;x.strokeRect(0,0,128,128)}));t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(50,50);t.anisotropy=8;const f=new T.Mesh(new T.PlaneGeometry(200,200),std({map:t}));f.rotation.x=-Math.PI/2;L.add(f)}
 // track
 const curve=new T.CatmullRomCurve3([[0,-60],[0,90],[50,170],[140,160],[170,80],[110,20],[180,-60],[240,-140],[150,-220],[50,-170]].map(a=>new V(a[0],0,a[1])),true),N=500,P=curve.getSpacedPoints(N).slice(0,N);
 const dirOf=i=>P[(i+1)%N].clone().sub(P[(i+N-1)%N]).normalize(),sideOf=i=>{const d=dirOf(i);return new V(d.z,0,-d.x)};
@@ -82,25 +85,29 @@ function thumbs(){const s=new T.Scene();s.environment=S.environment;s.add(new T.
 models.forEach((m,i)=>{s.add(m);R.render(s,c);const b=document.createElement('button');b.innerHTML=`<img src="${R.domElement.toDataURL()}" alt="">`;b.onclick=()=>pick(i);$('thumbs').append(b);s.remove(m)});size()}
 let sel=0,dirt=false,mode='menu',cars=[],me,time=0,count=0,lastCP=0,flash=0,flashText='';
 function place(c,i,off){c.idx=i;c.g.position.copy(P[i]).addScaledVector(sideOf(i),off);const d=dirOf(i);c.a=Math.atan2(d.x,d.z);c.g.rotation.y=c.a}
-function clear(){cars.forEach(c=>S.remove(c.g));cars=[]}
+function clear(){cars.forEach(c=>c.g.parent&&c.g.parent.remove(c.g));cars=[]}
 function add(k){const c={k,g:models[k],v:new V(),s:0,idx:0,prog:0,off:0,done:0};S.add(c.g);cars.push(c);return c}
-function pick(i){sel=i;if(link&&link.open)link.send({t:'k',k:i});clear();me=add(i);place(me,0,0);[...$('thumbs').children].forEach((b,j)=>b.className=j==i?'on':'');const c=CARS[i];
+function pick(i){sel=i;if(link&&link.open)link.send({t:'k',k:i});clear();me=add(i);place(me,0,0);L.add(me.g);me.g.position.set(0,0,0);me.g.visible=true;[...$('thumbs').children].forEach((b,j)=>b.className=j==i?'on':'');const c=CARS[i];
 $('stats').innerHTML=`<div style="position:static;font-size:22px">${c[0]}</div>TOP SPEED<i style="width:${(c[3]-60)*5}%"></i>ACCELERATION<i style="width:${(c[4]-20)*7}%"></i>HANDLING<i style="width:${c[5]*10}%"></i>`}
 function setTrack(d){dirt=d;road.material=dirt?soil:asphalt;lines.forEach(l=>l.visible=!dirt);$('track').textContent='TRACK: '+(dirt?'DIRT':'ASPHALT')}
 $('track').onclick=()=>{if(!(peer&&!hosting))setTrack(!dirt)};
 // online rooms (PeerJS): the host runs the bots and relays every car
 let peer,link,hosting=false,conns=[],myId=0,nextId=1,sent=0;
 const say=t=>$('ns').textContent=t,PRE='rsr-s47-',NEED='Online needs your GitHub Pages copy';
-function leave(){if(peer)peer.destroy();peer=link=null;hosting=false;conns=[];myId=0}
-$('host').onclick=()=>{leave();if(!window.Peer)return say(NEED);const code=String(1000+Math.random()*9000|0);say('Creating…');hosting=true;peer=new Peer(PRE+code);
-peer.on('open',()=>say('ROOM '+code+' · 1 player'));peer.on('error',()=>say(NEED+' (or try again)'));
-const count=()=>say('ROOM '+code+' · '+(conns.length+1)+' players');
-peer.on('connection',c=>{if(conns.length>=5)return c.close();c.pid=nextId++;c.k=0;c.on('open',()=>{conns.push(c);c.send({t:'you',pid:c.pid});count()});
+function leave(){if(peer)peer.destroy();peer=link=null;$('room').textContent='';hosting=false;conns=[];myId=0}
+const ask=(n,j)=>{$('nm').hidden=$('ok').hidden=!n;$('code').hidden=!j;say('')};
+$('host').onclick=()=>{leave();ask(true);try{$('nm').value=localStorage.rsrName||''}catch(e){}$('nm').focus()};
+$('joinB').onclick=()=>{leave();ask(false,true);$('code').value='';$('code').focus()};
+$('code').oninput=()=>{const v=$('code').value.replace(/\D/g,'');$('code').value=v;if(v.length==4){$('code').blur();join(v)}};
+$('ok').onclick=()=>{const name=$('nm').value.trim();if(!name)return say('Type your name');ask();try{localStorage.rsrName=name}catch(e){}leave();if(!window.Peer)return say(NEED);const code=String(1000+Math.random()*9000|0);say('Creating…');hosting=true;peer=new Peer(PRE+code);
+peer.on('open',()=>{$('room').textContent=code;say(name+' · 1 player')});peer.on('error',()=>say(NEED+' (or try again)'));
+const count=()=>say(name+' · '+(conns.length+1)+' players');
+peer.on('connection',c=>{if(conns.length>=5)return c.close();c.pid=nextId++;c.k=0;c.on('open',()=>{conns.push(c);c.send({t:'you',pid:c.pid,name});count()});
 c.on('data',d=>{if(d.t=='k')c.k=d.k;if(d.t=='s')apply(d.c)});c.on('close',()=>{conns=conns.filter(x=>x!=c);cars.forEach(v=>{if(v.pid==c.pid){v.bot=true;v.net=null}});count()})})};
-$('join').onclick=()=>{const code=$('code').value.trim();leave();if(!window.Peer)return say(NEED);if(code.length!=4)return say('Enter the 4-digit code');say('Joining…');peer=new Peer();
+function join(code){leave();if(!window.Peer)return say(NEED);say('Joining…');peer=new Peer();
 peer.on('error',()=>say('Room not found, or '+NEED));
 peer.on('open',()=>{link=peer.connect(PRE+code);link.on('open',()=>{say('Joined! Waiting for host');link.send({t:'k',k:sel})});
-link.on('data',d=>{if(d.t=='you')myId=d.pid;if(d.t=='start'){setTrack(d.dirt);begin(d.grid)}if(d.t=='s')apply(d.c)});link.on('close',()=>{say('Host left');cars.forEach(v=>{if(v!=me){v.bot=true;v.net=null}});leave()})})};
+link.on('data',d=>{if(d.t=='you'){myId=d.pid;say('Joined '+d.name+'’s room')}if(d.t=='start'){setTrack(d.dirt);begin(d.grid)}if(d.t=='s')apply(d.c)});link.on('close',()=>{say('Host left');cars.forEach(v=>{if(v!=me){v.bot=true;v.net=null}});leave()})})};
 function apply(list){list.forEach(([k,x,z,a,sp,prog,done])=>{const c=cars.find(v=>v.k==k);if(!c||c==me)return;c.net={x,z,a};c.s=sp;c.prog=prog;c.done=done;c.idx=((prog%N)+N)%N})}
 function sync(){if(!peer||performance.now()-sent<66)return;sent=performance.now();const pack=c=>[c.k,c.g.position.x,c.g.position.z,c.a,c.s,c.prog,c.done];
 if(hosting){const m={t:'s',c:cars.map(pack)};conns.forEach(c=>c.send(m))}else if(link&&link.open)link.send({t:'s',c:[pack(me)]})}
@@ -110,7 +117,7 @@ function audio(){if(!AC)try{AC=new AudioContext();osc=AC.createOscillator();gain
 if(AC)AC.resume()}
 addEventListener('pointerdown',audio);
 function begin(grid){audio();clear();grid.forEach((q,n)=>{const c=add(q.k),i=N-2-n*3;place(c,i,n%2?3.5:-3.5);c.prog=i-N;c.off=n%2?3.5:-3.5;c.pid=q.pid;c.bot=q.pid<0&&!(peer&&!hosting);if(q.pid==myId){me=c;sel=q.k}});
-time=0;count=3;lastCP=0;nitro=100;mode='race';C.position.copy(me.g.position).add(new V(0,4,-10));$('menu').style.display='none';show(true)}
+time=0;count=3;lastCP=0;nitro=100;mode='race';setEdit(false);C.position.copy(me.g.position).add(new V(0,4,-10));$('menu').style.display='none';show(true)}
 $('go').onclick=()=>{if(peer&&!hosting)return say('The host starts the race');
 const used=[],humans=[[sel,0],...conns.map(c=>[c.k,c.pid])].map(([k,pid])=>{if(used.includes(k))k=[0,1,2,3,4,5].find(i=>!used.includes(i));used.push(k);return{k,pid}});
 const grid=[0,1,2,3,4,5].filter(k=>!used.includes(k)).map(k=>({k,pid:-1})).concat(humans);conns.forEach(c=>c.send({t:'start',dirt,grid}));begin(grid)};
@@ -127,11 +134,19 @@ R.domElement.onpointerdown=e=>{if(view==1)dragX=e.clientX};
 addEventListener('pointermove',e=>{if(dragX!==null)drag=Math.max(-1,Math.min(1,(e.clientX-dragX)/90))});
 for(const ev of['pointerup','pointercancel'])addEventListener(ev,e=>{if(e.target==R.domElement){dragX=null;drag=0}});
 const K={},B=[];let nitro=100;
-function btn(k,t,css,cls){const b=document.createElement('button');b.className='c '+(cls||'');b.textContent=t;b.style.cssText=css;$('hud').append(b);
-b.onpointerdown=e=>{e.preventDefault();K[k]=1};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>K[k]=0;b.oncontextmenu=e=>e.preventDefault();return b}
+function btn(k,t,css,cls){const b=document.createElement('button');b.className='c '+(cls||'');b.textContent=t;b.style.cssText=css;b.dataset.k=k;b.dataset.d=css;B.push(b);$('hud').append(b);
+b.onpointerdown=e=>{e.preventDefault();if(!edit)return K[k]=1;const q=b.getBoundingClientRect();b.setPointerCapture(e.pointerId);b.off=[e.clientX-q.left,e.clientY-q.top]};
+b.onpointermove=e=>{if(!edit||!b.off)return;const f=(v,max,all)=>Math.max(0,Math.min(v,max))/all;HUD[k]=[f(e.clientX-b.off[0],innerWidth-b.offsetWidth,innerWidth),f(e.clientY-b.off[1],innerHeight-b.offsetHeight,innerHeight)];layout()};
+b.onpointerup=b.onpointercancel=b.onpointerleave=()=>{K[k]=0;b.off=null};b.oncontextmenu=e=>e.preventDefault();return b}
 const low='bottom:calc(12px + env(safe-area-inset-bottom));';
 btn('l','◀',low+'left:8px');btn('r','▶',low+'left:92px');btn('g','GAS',low+'right:8px;height:110px;width:64px','p');btn('b','BRAKE',low+'right:80px;width:70px','p');
 btn('n','N₂O','left:14px;bottom:100px;width:60px;height:60px;border-radius:50%;border-color:#f80;font-size:16px');btn('v','CAMERA','right:12px;top:214px;height:36px;font-size:12px');btn('m','MENU','right:12px;top:170px;height:36px;font-size:12px');
+let HUD={},edit=false;try{HUD=JSON.parse(localStorage.rsrHud)||{}}catch(e){}
+function layout(){B.forEach(b=>{const p=HUD[b.dataset.k];b.style.cssText=b.dataset.d;if(p){b.style.right=b.style.bottom='auto';b.style.left=p[0]*100+'%';b.style.top=p[1]*100+'%'}})}
+layout();
+function setEdit(on){edit=on;$('menu').style.display=on?'none':'';$('hud').className=on?'edit':'';$('ed').hidden=!on;show(on)}
+$('set').onclick=()=>setEdit(true);$('rs').onclick=()=>{HUD={};layout()};
+$('sv').onclick=()=>{try{localStorage.rsrHud=JSON.stringify(HUD)}catch(e){}setEdit(false)};
 function show(on){$('hud').style.display=on?'block':'none';for(const k in K)K[k]=0}
 function end(){mode='menu';view=0;pit.visible=false;if(gain)gain.gain.value=0;show(false);$('menu').style.display='';pick(sel)}
 function step(c,dt,gas,brake,steer,boost,top){const s0=CARS[c.k],p=c.g.position,f=new V(Math.sin(c.a),0,Math.cos(c.a));let s=c.v.dot(f);
@@ -154,7 +169,7 @@ const lap=Math.max(1,Math.min(3,Math.floor(me.prog/N)+1));$('time').innerHTML=`T
 $('bar').firstChild.style.width=Math.max(0,me.prog/(N*3))*100+'%';$('msg').textContent=count>0?Math.ceil(count):flash>0?flashText:''}
 let last=0;
 function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000,.05);last=t;const p=me.g.position;
-if(mode=='menu'){const a=t/3000;C.position.set(p.x+Math.sin(a)*7,2.6,p.z+Math.cos(a)*7);C.lookAt(p.x,.8,p.z);return R.render(S,C)}
+if(mode=='menu'){const a=t/3000;C.position.set(p.x+Math.sin(a)*7,2.6,p.z+Math.cos(a)*7);C.lookAt(p.x,.8,p.z);C.updateMatrixWorld();return R.render(L,C)}
 if(K.m){return end()}
 if(count>0)count-=dt;else if(mode=='race'){time+=dt;flash-=dt;const boost=K.n&&nitro>0;nitro=Math.max(0,Math.min(100,nitro+(boost?-30:5)*dt));
 step(me,dt,K.g||0,K.b,drag||(K.r||0)-(K.l||0),boost,CARS[sel][3]*(dirt?.85:1));let n=0;cars.forEach(c=>{if(c!=me){if(c.bot)bot(c,dt,n++);else follow(c,dt)}if(!c.done&&c.prog>=N*3)c.done=time});
